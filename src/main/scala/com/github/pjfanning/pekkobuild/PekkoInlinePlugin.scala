@@ -60,15 +60,38 @@ object PekkoInlinePlugin extends AutoPlugin {
   // Optimizer not yet available for Scala3, see https://docs.scala-lang.org/overviews/compiler-options/optimizer.html
   private val flagsForScala3 = Seq()
 
+  private val noInlineProperty = "pekko.no.inline"
+
+  /** Decides whether the Scala 2 optimizer/inliner is enabled by default.
+    *
+    * The inliner is not safe to use with incremental compilation (see https://github.com/sbt/zinc/issues/537), so it is
+    * only enabled by default for CI builds, which start from a clean checkout.
+    *
+    * @param noInlineProperty
+    *   the value of the `pekko.no.inline` system property, if it is set. `false` forces the inliner on and any other
+    *   value (including an empty one, as in `-Dpekko.no.inline`) forces it off.
+    * @param insideCI
+    *   whether sbt detected that it is running in a CI environment, used when the property is not set
+    */
+  private[pekkobuild] def inlineEnabled(noInlineProperty: Option[String], insideCI: Boolean): Boolean =
+    noInlineProperty match {
+      case Some(value) => value.trim.equalsIgnoreCase("false")
+      case None        => insideCI
+    }
+
   override lazy val globalSettings = Seq(
     pekkoInlineEnabled := {
-      val prop    = "pekko.no.inline"
-      val enabled = !sys.props.contains(prop)
-      val log     = sLog.value
+      val property = sys.props.get(noInlineProperty)
+      val enabled  = inlineEnabled(property, insideCI.value)
+      val log      = sLog.value
+      val reason =
+        if (property.isDefined) s"the $noInlineProperty system property is set"
+        else if (enabled) "running in CI"
+        else "not running in CI"
       if (enabled)
-        log.info(s"Scala 2 optimizer/inliner enabled, to disable set the $prop system property")
+        log.info(s"Scala 2 optimizer/inliner enabled ($reason), to disable use -D$noInlineProperty=true")
       else
-        log.info(s"Scala 2 optimizer/inliner disabled, to enable remove the $prop system property")
+        log.info(s"Scala 2 optimizer/inliner disabled ($reason), to enable use -D$noInlineProperty=false")
       enabled
     }
   )

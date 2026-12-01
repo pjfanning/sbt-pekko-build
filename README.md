@@ -9,16 +9,23 @@ Copies 2 features from different Pekko repos that are useful to share around our
  
 v0.3.0 and above also contains an autoplugin that enables Scala compile inlining (Scala 2 only). This behaviour cannot be enabled on any Pekko 1.0.x module.
 
-The default is:
-```
-ThisBuild / pekkoInlineEnabled := true
-```
+The inliner is not safe to use with incremental compilation (see [sbt/zinc#537](https://github.com/sbt/zinc/issues/537)):
+after a change to a method body, callers in other source files can keep the old body that was inlined into them
+until the next clean build. It also uses a lot more CPU and memory. So in versions after v0.5.0, the default depends on where the build runs:
+
+* in CI builds (sbt's `insideCI` setting is true, e.g. GitHub Actions), inlining is enabled
+* everywhere else (e.g. local development builds), inlining is disabled
+
+The `pekko.no.inline` system property overrides the default:
+
+* `sbt -Dpekko.no.inline=false` forces inlining on. Use this, starting from a clean build, when building release
+  artifacts by hand or when verifying that a release build is reproducible, so that the jars match the ones built in CI.
+* `sbt -Dpekko.no.inline` (or `-Dpekko.no.inline=true`) forces inlining off, including in CI.
+
 On 1.0.x branches and on main branch if we haven't forked a 1.0.x branch yet, we must set:
 ```
 ThisBuild / pekkoInlineEnabled := false
 ```
-
-When running local builds you can use `sbt -Dpekko.no.inline` to avoid the inlining. It is very expensive to inline (uses a lot more CPU and memory when it is enabled).
 
 
 ## PekkoDependency
